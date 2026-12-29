@@ -1,14 +1,10 @@
 from datetime import datetime, UTC, timedelta
 
-import pytz
 from dotenv import load_dotenv
 from garminconnect import Garmin as GarminClient
 from notion_client import Client as NotionClient
 
 from src.helpers import get_garmin_client, get_notion_client
-
-# Your local time zone, replace with the appropriate one if needed
-local_tz = pytz.timezone('America/Toronto')
 
 ACTIVITY_ICONS = {
     "Barre": "https://img.icons8.com/?size=100&id=66924&format=png&color=000000",
@@ -257,25 +253,48 @@ def find_health_habits_row(client: NotionClient, database_id: str, activity_date
 
 def link_activity_to_health_habits(
     client: NotionClient, database_id: str, activity_date_iso: str, activity_page_id: str
-) -> None:
+) -> bool:
     """
     Link an activity page to the 'Salud y Hábitos' row via the 'Actividades Garmin'
     relation. A day can have multiple activities, so we append instead of overwrite.
+    Returns whether the activity is linked to that row.
     """
     row = find_health_habits_row(client, database_id, activity_date_iso)
     if not row:
         print(f"No row found in 'Salud y Hábitos' for {activity_date_iso}; skipping activity link")
-        return
+        return False
 
     existing_ids = [r['id'] for r in row['properties'].get('Actividades Garmin', {}).get('relation', [])]
     if activity_page_id in existing_ids:
-        return
+        return True
 
     client.pages.update(
         page_id=row['id'],
         properties={"Actividades Garmin": {"relation": [{"id": i} for i in existing_ids + [activity_page_id]]}}
     )
     print(f"Linked activity to 'Salud y Hábitos' row for {activity_date_iso}")
+    return True
+
+
+def unlink_activity_from_health_habits(
+    client: NotionClient, database_id: str, activity_date_iso: str, activity_page_id: str
+) -> None:
+    """
+    Remove only this activity from the 'Salud y Hábitos' row, keeping the day's other activities.
+    """
+    row = find_health_habits_row(client, database_id, activity_date_iso)
+    if not row:
+        return
+
+    existing_ids = [r['id'] for r in row['properties'].get('Actividades Garmin', {}).get('relation', [])]
+    if activity_page_id not in existing_ids:
+        return
+
+    client.pages.update(
+        page_id=row['id'],
+        properties={"Actividades Garmin": {"relation": [{"id": i} for i in existing_ids if i != activity_page_id]}}
+    )
+    print(f"Unlinked activity from wrong 'Salud y Hábitos' row for {activity_date_iso}")
 
 
 def update_activity(notion_client: NotionClient, existing_activity: dict, new_activity: dict) -> None:
@@ -364,9 +383,12 @@ def main():
             activity_page_id = create_activity(notion_client, database_id, activity)
             # print(f"Created: {activity_type} - {activity_name}")
 
-        link_activity_to_health_habits(
-            notion_client, health_habits_db_id, activity_date.date().isoformat(), activity_page_id
-        )
+        local_date = activity['startTimeLocal'][:10]
+        utc_date = activity_date.date().isoformat()
+        linked = link_activity_to_health_habits(notion_client, health_habits_db_id, local_date, activity_page_id)
+        # Earlier versions linked by UTC date; drop that link only once the right one exists
+        if linked and utc_date != local_date:
+            unlink_activity_from_health_habits(notion_client, health_habits_db_id, utc_date, activity_page_id)
 
 
 if __name__ == '__main__':

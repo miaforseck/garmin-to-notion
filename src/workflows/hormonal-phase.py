@@ -49,7 +49,6 @@ def main():
     database_id = notion_dbs.health_habits
 
     data = get_menstrual_data(garmin_client)
-    print(f"Raw Garmin menstrual data: {data}")
 
     cycle_day = (data or {}).get('daySummary', {}).get('dayInCycle')
     phase = phase_for_cycle_day(cycle_day)
@@ -66,7 +65,8 @@ def main():
         return
 
     update_hormonal_field(notion_client, row['id'], phase)
-    print(f"Updated 'Hormonal' to '{phase}' for {today_iso}")
+    # Never print the phase or Garmin's data: this repo's Actions logs are public
+    print(f"Updated 'Hormonal' for {today_iso}")
 
 
 if __name__ == '__main__':
