@@ -215,7 +215,8 @@ def update_record(client, page_id, activity_date, value, pace, activity_name, is
         )
 
     except Exception as e:
-        print(f"Error updating record: {e}")
+        # Only the error type: its message can quote health data and this repo's Actions logs are public
+        print(f"Error updating record: {type(e).__name__}")
 
 
 def write_new_record(client, database_id, activity_date, activity_type, activity_name, typeId, value, pace):
@@ -245,7 +246,7 @@ def write_new_record(client, database_id, activity_date, activity_type, activity
             cover={"type": "external", "external": {"url": cover}}
         )
     except Exception as e:
-        print(f"Error writing new record: {e}")
+        print(f"Error writing new record: {type(e).__name__}")
 
 
 def main():
@@ -296,8 +297,7 @@ def main():
                     update_record(notion_client, existing_pr_record['id'], activity_date, value, pace, activity_name,
                                   True)
             except (KeyError, TypeError) as e:
-                print(f"Error processing record {activity_name}: {e}")
-                print(f"Record data: {existing_pr_record['properties']}")
+                print(f"Error processing record {activity_name}: {type(e).__name__}")
                 # Fallback - create new record if we can't process the existing one properly
                 write_new_record(notion_client, database_id, activity_date, activity_type, activity_name, typeId, value,
                                  pace)

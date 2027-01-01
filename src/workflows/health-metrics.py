@@ -10,7 +10,8 @@ def safe_call(label, fn, *args):
     try:
         return fn(*args)
     except Exception as e:
-        print(f"Could not fetch {label}: {e}")
+        # Only the error type: its message can quote health data and this repo's Actions logs are public
+        print(f"Could not fetch {label}: {type(e).__name__}")
         return None
 
 
